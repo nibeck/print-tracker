@@ -31,23 +31,23 @@ struct PrintLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
-                        ProgressView(value: s.progress).tint(tint(s))
+                        ProgressView(value: s.progress).tint(statusColor(s))
                         StatsRow(state: s).font(.caption2)
                     }
                 }
             } compactLeading: {
-                Image(systemName: "cube.fill").foregroundStyle(tint(s))
+                Image(systemName: "cube.fill").foregroundStyle(statusColor(s))
             } compactTrailing: {
                 Text(Fmt.percent(s.progress)).monospacedDigit()
             } minimal: {
                 ProgressView(value: s.progress) { Image(systemName: "cube.fill") }
-                    .progressViewStyle(.circular).tint(tint(s))
+                    .progressViewStyle(.circular).tint(statusColor(s))
             }
         }
     }
 }
 
-private func tint(_ s: PrintActivityAttributes.ContentState) -> Color {
+private func statusColor(_ s: PrintActivityAttributes.ContentState) -> Color {
     switch s.state {
     case "paused": return .yellow
     case "error", "cancelled": return .red
@@ -64,12 +64,12 @@ private struct LockScreenView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: "cube.fill").foregroundStyle(tint(state))
+                Image(systemName: "cube.fill").foregroundStyle(statusColor(state))
                 Text(attrs.fileName).font(.headline).lineLimit(1)
                 Spacer()
                 Text(isStale ? "No update" : state.stateLabel)
                     .font(.caption.bold())
-                    .foregroundStyle(isStale ? .secondary : tint(state))
+                    .foregroundStyle(isStale ? Color.secondary : statusColor(state))
             }
             HStack(alignment: .firstTextBaseline) {
                 Text(Fmt.percent(state.progress)).font(.system(size: 34, weight: .bold).monospacedDigit())
@@ -81,7 +81,7 @@ private struct LockScreenView: View {
                     }
                 }
             }
-            ProgressView(value: state.progress).tint(tint(state))
+            ProgressView(value: state.progress).tint(statusColor(state))
             StatsRow(state: state).font(.caption)
         }
         .foregroundStyle(.white)

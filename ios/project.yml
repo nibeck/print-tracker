@@ -25,6 +25,7 @@ targets:
       properties:
         CFBundleDisplayName: Print Notifier
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationPortraitUpsideDown]
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
         NSLocalNetworkUsageDescription: Print Notifier talks to your 3D printer and home relay on your local network.
