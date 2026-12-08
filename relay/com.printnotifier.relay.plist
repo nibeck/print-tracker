@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- macOS (launchd): replace YOURNAME, copy to ~/Library/LaunchAgents/, then
+     launchctl load ~/Library/LaunchAgents/com.printnotifier.relay.plist -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.printnotifier.relay</string>
+  <key>WorkingDirectory</key><string>/Users/YOURNAME/print-notifier/relay</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/YOURNAME/print-notifier/relay/.venv/bin/python</string>
+    <string>relay.py</string>
+    <string>--config</string>
+    <string>config.toml</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/print-notifier-relay.log</string>
+  <key>StandardErrorPath</key><string>/tmp/print-notifier-relay.log</string>
+</dict>
+</plist>

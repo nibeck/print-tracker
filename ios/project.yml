@@ -1,0 +1,53 @@
+# Generate the Xcode project with XcodeGen:  brew install xcodegen && xcodegen
+# Then open PrintNotifier.xcodeproj, pick your Team, and run on your iPhone.
+name: PrintNotifier
+options:
+  bundleIdPrefix: com.example            # CHANGE to your own reverse-domain prefix
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: ""                   # CHANGE to your Apple Team ID (or pick it in Xcode)
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  PrintNotifier:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.printnotifier   # must match relay config bundle_id
+        CODE_SIGN_ENTITLEMENTS: App/PrintNotifier.entitlements
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Print Notifier
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        NSLocalNetworkUsageDescription: Print Notifier talks to your 3D printer and home relay on your local network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true      # printer and relay speak plain HTTP on the LAN
+        UIBackgroundModes: [remote-notification]
+    entitlements:
+      path: App/PrintNotifier.entitlements
+      properties:
+        aps-environment: development         # Xcode switches to production for TestFlight/App Store builds
+    dependencies:
+      - target: PrintNotifierWidget
+        embed: true
+  PrintNotifierWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.printnotifier.widget
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Print Notifier Widget
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

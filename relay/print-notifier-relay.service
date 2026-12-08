@@ -1,0 +1,15 @@
+# Linux (systemd): copy to ~/.config/systemd/user/, then
+#   systemctl --user daemon-reload && systemctl --user enable --now print-notifier-relay
+#   loginctl enable-linger $USER   # keep running when logged out
+[Unit]
+Description=Print Notifier relay for Snapmaker U1
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/print-notifier/relay
+ExecStart=%h/print-notifier/relay/.venv/bin/python relay.py --config config.toml
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

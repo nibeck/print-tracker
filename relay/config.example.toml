@@ -1,0 +1,22 @@
+# Copy to config.toml and fill in.
+
+[printer]
+host = "192.168.1.50"        # the U1's IP (printer screen > network settings). A DHCP reservation helps.
+# port = 80                  # leave out to try 80, then 7125
+name = "Snapmaker U1"
+# api_key = ""               # only if moonraker.conf has [authorization] API keys enabled
+use_layer_progress = false   # true = % from layer count (some U1 owners find the reported % off)
+
+[apns]
+team_id = "ABCDE12345"       # developer.apple.com > Membership
+key_id = "XYZ987WVUT"        # the APNs auth key's Key ID
+key_path = "~/.print-notifier/AuthKey_XYZ987WVUT.p8"
+bundle_id = "com.example.printnotifier"   # must match the app's bundle ID
+environment = "sandbox"      # "sandbox" for Xcode builds; the app reports this when it registers
+
+[relay]
+listen_port = 8787           # the app's "Home relay" setting is <this computer's IP>:8787
+# shared_secret = "pick-something"   # optional; enter the same in the app
+poll_seconds = 5
+update_seconds = 30          # min seconds between routine Live Activity updates
+# state_file = "~/.print-notifier/state.json"

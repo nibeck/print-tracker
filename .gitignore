@@ -1,0 +1,11 @@
+# Xcode
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+.DS_Store
+# Relay secrets and state
+relay/config.toml
+relay/state.json
+relay/*.p8
+relay/.venv/
+__pycache__/
