@@ -31,7 +31,7 @@ struct PrintLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
-                        ProgressView(value: s.progress).tint(tint(s))
+                        ProgressBar(state: s)
                         StatsRow(state: s).font(.caption2)
                     }
                 }
@@ -40,8 +40,7 @@ struct PrintLiveActivity: Widget {
             } compactTrailing: {
                 Text(Fmt.percent(s.progress)).monospacedDigit()
             } minimal: {
-                ProgressView(value: s.progress) { Image(systemName: "cube.fill") }
-                    .progressViewStyle(.circular).tint(tint(s))
+                ProgressBar(state: s).progressViewStyle(.circular)
             }
         }
     }
@@ -81,10 +80,38 @@ private struct LockScreenView: View {
                     }
                 }
             }
-            ProgressView(value: state.progress).tint(tint(state))
-            StatsRow(state: state).font(.caption)
+            ProgressBar(state: state)
+            HStack {
+                StatsRow(state: state)
+                if let updated = state.updatedUnix, !state.isFinished {
+                    Text("as of \(Date(timeIntervalSince1970: updated), style: .time)")
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .font(.caption)
         }
         .foregroundStyle(.white)
+    }
+}
+
+/// While printing with an ETA, the bar fills on its own toward the estimated
+/// finish (no app code or push needed). Otherwise it shows the last known value.
+private struct ProgressBar: View {
+    let state: PrintActivityAttributes.ContentState
+    var body: some View {
+        Group {
+            if let interval = state.progressInterval {
+                ProgressView(timerInterval: interval, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+            } else {
+                ProgressView(value: state.progress)
+            }
+        }
+        .tint(tint(state))
     }
 }
 

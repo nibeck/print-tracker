@@ -9,7 +9,7 @@ settings:
   base:
     DEVELOPMENT_TEAM: ""                   # CHANGE to your Apple Team ID (or pick it in Xcode)
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.1"
+    MARKETING_VERSION: "0.2"
     CURRENT_PROJECT_VERSION: "1"
 targets:
   PrintNotifier:
@@ -38,6 +38,8 @@ targets:
     dependencies:
       - target: PrintNotifierWidget
         embed: true
+      - target: PrintNotifierNotifications
+        embed: true
   PrintNotifierWidget:
     type: app-extension
     platform: iOS
@@ -51,3 +53,20 @@ targets:
         CFBundleDisplayName: Print Notifier Widget
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  PrintNotifierNotifications:
+    # Removes the app's estimated "should be done" alert when the relay sends the real one.
+    type: app-extension
+    platform: iOS
+    sources:
+      - NotificationService
+      - Shared/NotificationIDs.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.printnotifier.notifications
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: Print Notifier Notifications
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService

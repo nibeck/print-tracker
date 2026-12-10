@@ -31,13 +31,18 @@ struct MoonrakerClient {
         var totalLayers: Int?
         var activeTool: Int?
         var message: String?
+        var fetchedAt = Date()
+
+        var isActive: Bool { state == "printing" || state == "paused" }
+        var isFinished: Bool { ["complete", "cancelled", "error"].contains(state) }
 
         var contentState: PrintActivityAttributes.ContentState {
             .init(progress: progress, state: state, elapsed: elapsed, etaUnix: etaUnix,
                   nozzleTemp: nozzleTemp, nozzleTarget: nozzleTarget,
                   bedTemp: bedTemp, bedTarget: bedTarget,
                   currentLayer: currentLayer, totalLayers: totalLayers,
-                  activeTool: activeTool, message: message)
+                  activeTool: activeTool, message: message,
+                  updatedUnix: fetchedAt.timeIntervalSince1970)
         }
     }
 

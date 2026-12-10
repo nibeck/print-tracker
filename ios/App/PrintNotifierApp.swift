@@ -20,8 +20,7 @@ struct PrintNotifierApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                monitor.startPolling()
-                Task { await monitor.registerWithRelay() }
+                monitor.startPolling()  // also re-checks the relay
             } else {
                 monitor.stopPolling()
             }

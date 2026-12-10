@@ -2,6 +2,10 @@
 """
 Print Notifier relay.
 
+Optional add-on to the iPhone app. The app works on its own: while open it reads
+the printer directly and runs the Live Activity from the printer's time estimate.
+This relay adds what the app can't do while iOS has it suspended.
+
 Runs on an always-on computer on the same network as the Snapmaker U1. It polls
 the printer's Moonraker API and talks to Apple Push Notification service (APNs):
 
@@ -13,6 +17,13 @@ the printer's Moonraker API and talks to Apple Push Notification service (APNs):
 
 The phone registers its tokens once with POST /register while on home Wi-Fi.
 After that the phone can be anywhere: everything goes through Apple.
+
+If the app starts a Live Activity itself (it was open when the print began), it
+first calls POST /claim. The relay then creates the job and its broadcast channel
+without a push-to-start, and the app subscribes its activity to that channel, so
+there's only ever one Live Activity. Alerts carry "printEvent" and
+"mutable-content", so the app's notification extension can drop its estimated
+"should be done" backup when the real alert arrives.
 
 Usage:  python3 relay.py --config config.toml
         python3 relay.py --config config.toml --test-alert   # send a test notification
@@ -166,6 +177,7 @@ class Printer:
                 "totalLayers": total_layers,
                 "activeTool": tool_idx + 1,
                 "message": ps.get("message") or None,
+                "updatedUnix": round(time.time()),
             },
         }
 
@@ -255,12 +267,18 @@ class APNs:
                 return False
         return False
 
-    def alert(self, env: str, device_token: str, title: str, body: str) -> bool:
+    def alert(self, env: str, device_token: str, title: str, body: str, event: str | None = None) -> bool:
+        payload: dict = {"aps": {"alert": {"title": title, "body": body}, "sound": "default"}}
+        if event:
+            # Lets the app's notification service extension remove its estimated
+            # "should be done" notification, so the user gets only this one.
+            payload["aps"]["mutable-content"] = 1
+            payload["printEvent"] = event
         r = self._post(f"{self.HOSTS[env]['device']}/3/device/{device_token}", {
             "apns-push-type": "alert",
             "apns-topic": self.bundle_id,
             "apns-priority": "10",
-        }, {"aps": {"alert": {"title": title, "body": body}, "sound": "default"}})
+        }, payload)
         return r.status_code == 200
 
 
@@ -289,6 +307,8 @@ class Relay:
         self.last_error: str | None = None
         self._last_push = 0.0
         self._last_pushed: dict | None = None
+        # The poll loop and the phone's /claim requests both create jobs.
+        self.lock = threading.RLock()
 
     @property
     def env(self) -> str:
@@ -301,7 +321,8 @@ class Relay:
             try:
                 snap = self.printer.snapshot()
                 self.last_snapshot, self.last_error = snap, None
-                self.handle(snap)
+                with self.lock:
+                    self.handle(snap)
             except Exception as e:
                 if str(e) != self.last_error:
                     log.warning("Poll failed: %s", e)
@@ -323,7 +344,7 @@ class Relay:
                 self.state.update(job={**job, "state": st})
                 if st == "paused":
                     self.notify("Print paused", f"{display_name(snap['fileName'])} at {round(c['progress']*100)}%."
-                                + (f" {c['message']}" if c.get("message") else ""))
+                                + (f" {c['message']}" if c.get("message") else ""), event="paused")
                 self.update(job, c, priority=10, force=True)
             else:
                 self.update(job, c)
@@ -336,7 +357,8 @@ class Relay:
         c = snap["content"]
         name = display_name(snap["fileName"])
         log.info("Print started: %s", name)
-        job = {"file": snap["fileName"], "state": c["state"], "channel": None, "started": time.time()}
+        job = {"file": snap["fileName"], "state": c["state"], "channel": None, "started": time.time(),
+               "pushToStartSent": False, "claimed": False}
         if not token:
             log.warning("No phone registered yet; open the app on home Wi-Fi to register.")
             self.state.update(job=job)
@@ -351,22 +373,50 @@ class Relay:
             "content-state": c,
             "stale-date": int(time.time() + 5 * 60),
             "attributes-type": ATTRIBUTES_TYPE,
-            "attributes": {"fileName": name, "printerName": self.printer_name},
+            "attributes": {"fileName": name, "printerName": self.printer_name, "channelId": channel},
             "alert": {"title": "Print started", "body": f"{name} on {self.printer_name}"},
         }
         if channel:
             aps["input-push-channel"] = channel
         ok = self.apns.push_to_start(self.env, token, {"aps": aps})
         log.info("Push-to-start %s", "sent" if ok else "FAILED")
+        job["pushToStartSent"] = ok
         self.state.update(job=job)
         self._last_push, self._last_pushed = time.time(), c
+
+    def claim(self, filename: str) -> dict:
+        """The app is starting its own Live Activity for this print. Create (or
+        return) the job and its channel, without a push-to-start."""
+        with self.lock:
+            job = self.state.get("job")
+            if job and job.get("file") == filename:
+                if not job.get("channel"):
+                    job = {**job, "channel": self.apns.create_channel(self.env)}
+                    self.state.update(job=job)
+                return job
+            if job:  # leftover from an earlier print
+                snap = self.last_snapshot or {"fileName": job["file"], "content": {
+                    "progress": 0, "state": "cancelled", "elapsed": 0, "etaUnix": None,
+                    "nozzleTemp": 0, "nozzleTarget": 0, "bedTemp": 0, "bedTarget": 0}}
+                self.finish(job, snap, override_state="cancelled", notify=False)
+            channel = self.apns.create_channel(self.env)
+            if not channel:
+                log.error("Couldn't create a broadcast channel. Is Broadcast enabled for the App ID?")
+            job = {"file": filename, "state": "printing", "channel": channel, "started": time.time(),
+                   "pushToStartSent": False, "claimed": True}
+            log.info("App started its own Live Activity for %s; relay will push updates", display_name(filename))
+            self.state.update(job=job)
+            self._last_push, self._last_pushed = 0.0, None
+            return job
 
     def update(self, job: dict, c: dict, priority: int = 5, force: bool = False):
         if not job.get("channel"):
             return
         now = time.time()
         prev = self._last_pushed or {}
-        changed = abs(c["progress"] - prev.get("progress", -1)) >= 0.01 or c.get("currentLayer") != prev.get("currentLayer")
+        eta_moved = abs((c.get("etaUnix") or 0) - (prev.get("etaUnix") or 0)) >= 120
+        changed = (abs(c["progress"] - prev.get("progress", -1)) >= 0.01
+                   or c.get("currentLayer") != prev.get("currentLayer") or eta_moved)
         if not force and (now - self._last_push < self.update_every or not changed) and now - self._last_push < 5 * 60:
             return
         payload = {"aps": {"timestamp": int(now), "event": "update", "content-state": c,
@@ -392,20 +442,20 @@ class Relay:
             self.apns.delete_channel(self.env, job["channel"])
         if notify:
             if st == "complete":
-                self.notify("Print finished", f"{name} finished in {fmt_duration(c['elapsed'])}.")
+                self.notify("Print finished", f"{name} finished in {fmt_duration(c['elapsed'])}.", event=st)
             elif st == "cancelled":
-                self.notify("Print cancelled", name)
+                self.notify("Print cancelled", name, event=st)
             else:
-                self.notify("Print failed", c.get("message") or name)
+                self.notify("Print failed", c.get("message") or name, event="error")
         self.state.update(job=None)
         self._last_pushed = None
 
-    def notify(self, title: str, body: str):
+    def notify(self, title: str, body: str, event: str | None = None):
         token = self.state.get("device_token")
         if not token:
             log.warning("No device token registered; can't send '%s'", title)
             return
-        ok = self.apns.alert(self.env, token, title, body)
+        ok = self.apns.alert(self.env, token, title, body, event)
         log.info("Alert '%s' %s", title, "sent" if ok else "FAILED")
 
 
@@ -438,7 +488,7 @@ def make_handler(relay: Relay, secret: str | None):
             self._send(404, {"error": "not found"})
 
         def do_POST(self):
-            if self.path != "/register":
+            if self.path not in ("/register", "/claim"):
                 return self._send(404, {"error": "not found"})
             if not self._authorized():
                 return self._send(401, {"error": "bad secret"})
@@ -447,6 +497,15 @@ def make_handler(relay: Relay, secret: str | None):
                 body = json.loads(self.rfile.read(n) or b"{}")
             except Exception:
                 return self._send(400, {"error": "bad json"})
+            if self.path == "/claim":
+                filename = body.get("fileName")
+                if not isinstance(filename, str) or not filename:
+                    return self._send(400, {"error": "fileName required"})
+                try:
+                    return self._send(200, relay.claim(filename))
+                except Exception as e:
+                    log.warning("Claim failed: %s", e)
+                    return self._send(500, {"error": str(e)})
             updates = {}
             if body.get("pushToStartToken"):
                 updates["push_to_start_token"] = body["pushToStartToken"]
