@@ -16,9 +16,7 @@ struct ContentView: View {
                 } else if monitor.lastError == nil {
                     Section { ProgressView("Connecting to printer…") }
                 }
-                Section("Push relay") {
-                    LabeledContent("Status", value: monitor.relayStatus)
-                }
+                ModeSection()
             }
             .navigationTitle(monitor.printerName)
             .toolbar {
@@ -51,6 +49,9 @@ struct ContentView: View {
                 }
             }
             if let msg = s.message { Text(msg).font(.footnote).foregroundStyle(.secondary) }
+            if let at = monitor.estimateScheduledFor {
+                LabeledContent("Backup alert") { Text(at, style: .time) }
+            }
         }
     }
 
@@ -90,14 +91,53 @@ struct SettingsView: View {
                     TextField("e.g. 192.168.1.20:8787", text: $relayURL)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                     SecureField("Shared secret (optional)", text: $relaySecret)
-                    Button("Register now") { Task { await monitor.registerWithRelay() } }
-                    LabeledContent("Status", value: monitor.relayStatus)
-                } header: { Text("Home relay") } footer: {
-                    Text("The relay on your home computer starts and updates the Live Activity and sends the finish alert, even with the app closed. Register once while on home Wi-Fi. Leave blank to use app-only mode (updates only while the app is open).")
+                    Button("Check and register now") { Task { await monitor.refreshRelayStatus() } }
+                    LabeledContent("Status", value: monitor.relay.label)
+                } header: { Text("Home relay (optional)") } footer: {
+                    Text("Without a relay, the app reads the printer while it's open, and the Live Activity and finish alert run on the printer's time estimate. With the relay running on your home computer, the Live Activity gets real updates in the background, starts on its own when a print begins, and you get accurate done, failed and paused alerts.")
                 }
             }
             .navigationTitle("Settings")
             .toolbar { Button("Done") { dismiss() } }
+        }
+    }
+}
+
+/// Shows which mode the app is in, so it's clear whether background updates are live or estimated.
+struct ModeSection: View {
+    @EnvironmentObject var monitor: PrintMonitor
+
+    var body: some View {
+        Section {
+            if monitor.relayConnected {
+                Label("Live updates via relay", systemImage: "antenna.radiowaves.left.and.right")
+                    .foregroundStyle(.green)
+            } else {
+                Label("Local only", systemImage: "iphone")
+                    .foregroundStyle(.secondary)
+            }
+            if monitor.relayConfigured {
+                LabeledContent("Relay", value: monitor.relay.label)
+                if let at = monitor.lastRelayContact {
+                    LabeledContent("Last contact") { Text(at, style: .relative) }
+                }
+            }
+        } header: { Text("Background updates") } footer: {
+            Text(monitor.relayConnected
+                 ? "The relay updates the Live Activity and sends the finish alert while the app is closed."
+                 : "While the app is closed, the Live Activity counts down from the printer's estimate and a local alert fires at the estimated finish. Pauses or failures show up next time you open the app.")
+        }
+    }
+}
+
+extension PrintMonitor.RelayState {
+    var label: String {
+        switch self {
+        case .notSetUp: return "Not set up"
+        case .checking: return "Checking…"
+        case .connected(registered: true): return "Connected ✓"
+        case .connected(registered: false): return "Connected, registering…"
+        case .unreachable(let why): return "Not reachable (\(why))"
         }
     }
 }
